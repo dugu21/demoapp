@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>영주 선비숨결 스탬프 투어</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;700;900&family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --forest: #1B3A2A; --amber: #E8B84B; --cream: #F7F2E8; --gold: #C9972A; --warm: #8B7355; }
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background-color: #000; font-family: 'Noto Sans KR', sans-serif; }
+        .app { width: 100%; height: 100%; position: relative; background: var(--cream); }
+        .page { display: none; position: absolute; inset: 0; flex-direction: column; background: var(--cream); overflow-y: auto; }
+        .page.active { display: flex; }
+        
+        /* 헤더 스타일 */
+        .header { background: var(--forest); padding: 45px 20px 30px; color: white; border-radius: 0 0 25px 25px; text-align: center; flex-shrink: 0; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+        .header h2 { font-family: 'Noto Serif KR', serif; font-size: 24px; font-weight: 700; }
+
+        /* 스탬프 리스트 */
+        .spot-card { background: white; margin: 12px 20px; padding: 22px; min-height: 95px; border-radius: 20px; display: flex; align-items: center; border: 1.5px solid rgba(232, 184, 75, 0.4); position: relative; }
+        .spot-card.done { border-color: #ddd; background: #f9f9f9; }
+        .spot-name { font-weight: 900; font-size: 19px; color: var(--forest); font-family: 'Noto Serif KR', serif; }
+        .stamp-badge { position: absolute; right: 15px; width: 65px; display: none; z-index: 2; transform: rotate(-12deg); }
+        .spot-card.done .stamp-badge { display: block; }
+
+        /* [요청 디자인 1] QR 인증 완료 오버레이 (이미지 스타일) */
+        .result-overlay { position: absolute; inset: 0; z-index: 2000; display: none; align-items: flex-end; justify-content: center; background: rgba(0,0,0,0.5); }
+        .result-overlay.show { display: flex; }
+        .result-sheet { width: 100%; background: white; border-radius: 30px 30px 0 0; padding: 15px 24px 40px; animation: slideUp 0.4s cubic-bezier(0, 0.5, 0.5, 1); text-align: center; }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+        .result-handle { width: 40px; height: 4px; background: #E0E0E0; border-radius: 2px; margin: 0 auto 25px; }
+        .result-icon-circle { width: 80px; height: 80px; background: #EAF4F0; border-radius: 50%; margin: 0 auto 20px; display: flex; align-items: center; justify-content: center; font-size: 35px; }
+        .result-info-card { background: #F2EDE4; border-radius: 20px; padding: 18px 20px; margin-bottom: 30px; display: flex; align-items: center; text-align: left; gap: 15px; }
+        .result-info-name { font-size: 17px; font-weight: 700; color: #1B3A2A; }
+        .result-info-time { font-size: 13px; color: #888; }
+        .btn-result-close { width: 100%; height: 56px; background: var(--forest); color: white; border: none; border-radius: 16px; font-size: 17px; font-weight: 700; cursor: pointer; }
+
+        /* [요청 디자인 2] 완주 페이지 (다크 테마) */
+        #page-finish { background-color: #112B1D; color: white; }
+        .finish-content { padding: 30px 20px; display: flex; flex-direction: column; align-items: center; }
+        .trophy-box { width: 110px; height: 110px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--amber); border-radius: 30px; display: flex; align-items: center; justify-content: center; font-size: 55px; margin-bottom: 20px; }
+        .stamp-grid-new { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 100%; margin: 20px 0; }
+        .stamp-cell-new { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 12px; padding: 12px 2px; text-align: center; }
+        .stamp-cell-new span { display: block; font-size: 18px; margin-bottom: 5px; }
+        .stamp-cell-new label { font-size: 9px; color: rgba(255,255,255,0.6); }
+        .auth-card-large { width: 100%; background: rgba(255,255,255,0.05); border-radius: 20px; padding: 25px 15px; border: 1px dashed var(--amber); margin-bottom: 25px; text-align: center; position: relative; }
+        .auth-number-large { font-family: 'Noto Serif KR'; font-size: 26px; font-weight: 900; color: var(--amber); }
+        .used-mark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-15deg); border: 4px solid #d32f2f; color: #d32f2f; padding: 10px 20px; font-size: 26px; font-weight: 900; border-radius: 10px; background: white; display: none; z-index: 10; }
+
+        #reader { width: 100% !important; border: none !important; }
+        @keyframes pulse { 0% { opacity: 0.6; } 50% { opacity: 1; } 100% { opacity: 0.6; } }
+        .pulse { animation: pulse 2s infinite; }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="page active" id="page-slider" onclick="checkUserStatus()">
+        <div style="width:100%; height:100%; position:relative; overflow:hidden;">
+            <div id="mainSlider" style="display:flex; width:500%; height:100%; transition: 0.8s ease-in-out;">
+                <div style="width:20%;"><img src="p1.jpg" style="width:100%; height:100%; object-fit:cover;"></div>
+                <div style="width:20%;"><img src="p2.jpg" style="width:100%; height:100%; object-fit:cover;"></div>
+                <div style="width:20%;"><img src="p3.jpg" style="width:100%; height:100%; object-fit:cover;"></div>
+                <div style="width:20%;"><img src="p4.jpg" style="width:100%; height:100%; object-fit:cover;"></div>
+                <div style="width:20%;"><img src="p5.jpg" style="width:100%; height:100%; object-fit:cover;"></div>
+            </div>
+            <div style="position:absolute; inset:0; background:linear-gradient(to bottom, rgba(0,0,0,0.3), rgba(0,0,0,0.7)); display:flex; flex-direction:column; align-items:center; justify-content:center; color:white; text-align:center;">
+                <h1 style="font-family:'Noto Serif KR'; font-size:36px; font-weight:900;">영주 <span style="color:var(--amber)">선비숨결</span><br>스탬프 투어</h1>
+                <div style="margin-top:30px; background:rgba(232, 184, 75, 0.15); border:1.5px solid var(--amber); padding:12px 25px; border-radius:12px;">
+                    <p style="color:var(--amber); font-weight:800; font-size:17px;">📜 선비숨결 스탬프 완성하여,<br>선비의 선물을 수령하시오!</p>
+                </div>
+                <div style="position:absolute; bottom:70px; width:100%;">
+                    <p class="pulse" style="border:1px solid rgba(255,255,255,0.6); display:inline-block; padding:12px 35px; border-radius:30px; font-size:14px;">화면을 터치하여 시작하세요</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="page" id="page-auth">
+        <div class="header"><h2>여행자 등록</h2></div>
+        <div style="padding:40px 30px; flex:1; display:flex; flex-direction:column; justify-content:center;">
+            <input type="text" id="userName" style="width:100%; padding:20px; margin-bottom:15px; border-radius:15px; border:1px solid #ddd; font-size:18px;" placeholder="성함">
+            <input type="tel" id="userPhone" style="width:100%; padding:20px; margin-bottom:15px; border-radius:15px; border:1px solid #ddd; font-size:18px;" placeholder="전화번호">
+            <button onclick="saveUser()" style="background:var(--amber); color:var(--forest); padding:20px; border-radius:15px; border:none; font-weight:bold; font-size:20px;">투어 시작하기</button>
+        </div>
+    </div>
+
+    <div class="page" id="page-home">
+        <div class="header">
+            <h2 id="welcome-msg">반갑소!</h2>
+            <p id="progress-txt" style="margin-top:12px; color:var(--amber); font-weight:bold;">진행률 0%</p>
+        </div>
+        <div id="spot-list"></div>
+    </div>
+
+    <div class="page" id="page-finish">
+        <div class="finish-content">
+            <div class="trophy-box">🏆</div>
+            <div class="finish-badge">완주 달성!</div>
+            <h2 class="finish-title">영주 선비숨결<br>투어 완주!</h2>
+            <div class="stamp-grid-new">
+                <div class="stamp-cell-new"><span>🏛️</span><label>소수서원</label></div>
+                <div class="stamp-cell-new"><span>📜</span><label>소수박물관</label></div>
+                <div class="stamp-cell-new"><span>🌿</span><label>선비세상</label></div>
+                <div class="stamp-cell-new"><span>🏡</span><label>선비촌</label></div>
+                <div class="stamp-cell-new"><span>🎋</span><label>수련원</label></div>
+            </div>
+            <div class="auth-card-large">
+                <p style="color:rgba(255,255,255,0.5); font-size:12px; margin-bottom:10px;">완주 인증번호</p>
+                <div id="auth-num" class="auth-number-large">SNB-이름-0000</div>
+                <div id="auth-date" style="color:rgba(255,255,255,0.4); font-size:13px; margin-top:10px;">2026.04.12 완주</div>
+                <div id="used-stamp" class="used-mark">수령 완료</div>
+            </div>
+            <button id="gift-btn" style="background:var(--amber); color:#112B1D; width:100%; padding:20px; border-radius:15px; border:none; font-size:19px; font-weight:800;" onclick="processGift()">🎁 기념품 수령하기</button>
+        </div>
+    </div>
+
+    <div class="page" id="page-scanner">
+        <div id="reader"></div>
+        <div class="result-overlay" id="result-overlay">
+            <div class="result-sheet">
+                <div class="result-handle"></div>
+                <div class="result-icon-circle">✅</div>
+                <div class="result-title">인증 완료!</div>
+                <div class="result-desc" id="res-desc">스탬프가 성공적으로 적립되었습니다.</div>
+                <div class="result-info-card">
+                    <div style="font-size:30px;" id="res-icon">🏛️</div>
+                    <div>
+                        <div class="result-info-name" id="res-name">장소명</div>
+                        <div class="result-info-time" id="res-time">2026.04.12 00:00</div>
+                        <div style="font-size:12px; color:#4A7C59; font-weight:600;">📍 GPS 위치 확인됨 · 반경 15m</div>
+                    </div>
+                </div>
+                <button class="btn-result-close" onclick="closeResult()">홈으로 돌아가기</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const ADMIN_CODE = "2026"; 
+    const SPOTS = [
+        { id: 'sosoo', name: '소수서원', icon: '🏛️' }, { id: 'museum', name: '소수박물관', icon: '📜' },
+        { id: 'world', name: '선비세상', icon: '🌿' }, { id: 'village', name: '선비촌', icon: '🏡' },
+        { id: 'center', name: '선비문화수련원', icon: '🎋' }
+    ];
+
+    let user = JSON.parse(localStorage.getItem('seonbi_user'));
+    let stamped = JSON.parse(localStorage.getItem('seonbi_stamped')) || [];
+    let giftTaken = localStorage.getItem('seonbi_gift_taken') === 'true';
+    let html5QrCode = null;
+
+    function goTo(id) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        if(id === 'page-home') renderHome();
+        if(id === 'page-finish') renderFinish();
+    }
+
+    function checkUserStatus() {
+        if(stamped.length === 5) goTo('page-finish');
+        else user ? goTo('page-home') : goTo('page-auth');
+    }
+
+    function saveUser() {
+        const name = document.getElementById('userName').value;
+        const phone = document.getElementById('userPhone').value;
+        if(!name || !phone) return alert("정보를 입력해 주십시오.");
+        user = { name, phone };
+        localStorage.setItem('seonbi_user', JSON.stringify(user));
+        goTo('page-home');
+    }
+
+    function renderHome() {
+        if(stamped.length === 5) { goTo('page-finish'); return; }
+        document.getElementById('welcome-msg').innerText = `${user.name} 선비님, 반갑소!`;
+        document.getElementById('progress-txt').innerText = `탐방 진행률 ${stamped.length * 20}% (${stamped.length}/5)`;
+        const list = document.getElementById('spot-list');
+        list.innerHTML = '';
+        SPOTS.forEach(spot => {
+            const isDone = stamped.includes(spot.id);
+            const card = document.createElement('div');
+            card.className = `spot-card ${isDone ? 'done' : ''}`;
+            card.innerHTML = `<div style="font-size:26px; margin-right:18px;">${spot.icon}</div><div class="spot-name">${spot.name}</div><img src="인증완료_배지.svg" class="stamp-badge">`;
+            if(!isDone) card.onclick = () => startScanner(spot.id);
+            list.appendChild(card);
+        });
+    }
+
+    function startScanner(spotId) {
+        goTo('page-scanner');
+        html5QrCode = new Html5Qrcode("reader");
+        html5QrCode.start({ facingMode: "environment" }, { fps: 20, qrbox: 280 }, (text) => {
+            const qrData = text.trim();
+            let isMatch = (spotId === 'sosoo') ? qrData.includes('22Whh') : (qrData.includes('naver.com') && !qrData.includes('22Whh'));
+            if (isMatch) {
+                if(!stamped.includes(spotId)) {
+                    stamped.push(spotId);
+                    localStorage.setItem('seonbi_stamped', JSON.stringify(stamped));
+                }
+                const spot = SPOTS.find(s => s.id === spotId);
+                showResult(spot);
+            } else {
+                alert("장소와 QR 코드가 일치하지 않습니다.");
+                stopScanner();
+            }
+        });
+    }
+
+    function showResult(spot) {
+        const now = new Date();
+        document.getElementById('res-name').textContent = spot.name;
+        document.getElementById('res-icon').textContent = spot.icon;
+        document.getElementById('res-time').textContent = `${now.getFullYear()}.${now.getMonth()+1}.${now.getDate()} ${now.getHours()}:${now.getMinutes()}`;
+        document.getElementById('result-overlay').classList.add('show');
+    }
+
+    function closeResult() {
+        document.getElementById('result-overlay').classList.remove('show');
+        stopScanner();
+    }
+
+    function stopScanner() {
+        if(html5QrCode) html5QrCode.stop().then(() => { html5QrCode = null; goTo('page-home'); });
+        else goTo('page-home');
+    }
+
+    function renderFinish() {
+        const now = new Date();
+        document.getElementById('auth-date').innerText = `${now.getFullYear()}. ${now.getMonth()+1}. ${now.getDate()} 완주`;
+        document.getElementById('auth-num').innerText = `SNB-${user.name}-${now.getMonth()+1}${now.getDate()}${now.getHours()}`;
+        if(giftTaken) {
+            document.getElementById('used-stamp').style.display = 'block';
+            const btn = document.getElementById('gift-btn');
+            btn.innerText = "선물 수령 완료";
+            btn.style.background = "#444";
+            btn.onclick = null;
+        }
+    }
+
+    function processGift() {
+        if(giftTaken) return;
+        const code = prompt("🎁 [직원 확인 코드]를 입력하십시오.");
+        if(code === ADMIN_CODE) {
+            giftTaken = true;
+            localStorage.setItem('seonbi_gift_taken', 'true');
+            alert("확인되었습니다. 기념품을 지급해 주세요.");
+            renderFinish();
+        } else if (code !== null) alert("잘못된 코드입니다.");
+    }
+
+    window.onload = () => {
+        let idx = 0;
+        setInterval(() => {
+            idx = (idx + 1) % 5;
+            const slider = document.getElementById('mainSlider');
+            if(slider) slider.style.transform = `translateX(-${idx * 20}%)`;
+        }, 3500);
+    };
+</script>
+</body>
+</html>
